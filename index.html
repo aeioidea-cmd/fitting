@@ -67,13 +67,38 @@ dt{color:var(--sub)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nu
 .sizestep button{flex:1 1 160px}
 #sizeDetail{margin-top:10px}
 .group{grid-column:1/-1;color:var(--sub);font-size:13px;margin-top:4px}
+.height{flex-wrap:wrap}
+.height select,.cmpbar select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 8px}
+.height small{flex-basis:100%}
+.card.reco b{font-size:24px;color:var(--acc)}
+.card.reco em{display:block;margin:2px 0 0}
+.saverow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
+.saverow button{flex:0 1 220px}
+.saverow .note{margin:0}
+#history{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+#history h2{margin:0 0 4px;font-size:20px}
+#history h3{margin:18px 0 8px;font-size:16px;color:var(--sub);font-weight:600}
+.cmpbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.cmpbar select{flex:1 1 200px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;color:var(--sub)}
+th{color:var(--sub);font-weight:600}
+.up{color:var(--warn)}.down{color:var(--acc)}
+#histList{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#histList li{background:var(--bg);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+#histList li div{flex:1}
+#histList li b{display:block}
+#histList li span{color:var(--sub);font-size:13px}
+#histList li button{min-height:40px;font-size:14px;font-weight:500}
 details{margin-top:16px;background:var(--panel);border-radius:14px;padding:12px 16px}
 summary{cursor:pointer;font-weight:600}
 details li{margin:4px 0;color:var(--sub)}
 </style>
 </head>
 <body>
-<header><h1>Fitting</h1><span>3단계 · 어깨선 · 키 · 팔·다리 길이 · 상체·하체 사이즈</span></header>
+<header><h1>Fitting</h1><span>4단계 · 어깨선 · 키 · 길이 · 둘레 · 사이즈 추천 · 기록 비교</span></header>
 <main>
   <div id="stage">
     <div id="placeholder">포즈 인식 모델을 불러오는 중…</div>
@@ -93,7 +118,11 @@ details li{margin:4px 0;color:var(--sub)}
     <label for="height">키</label>
     <input id="height" type="number" inputmode="decimal" min="80" max="230" step="0.1" placeholder="예: 170">
     <span>cm</span>
-    <small>입력하면 길이를 cm로 보여줘요. 모르면 측정 후 결과에서 잴 수 있어요</small>
+    <select id="gender" aria-label="성별 (사이즈 추천용)">
+      <option value="m">남성</option>
+      <option value="f">여성</option>
+    </select>
+    <small>키를 입력하면 길이를 cm로 보여줘요. 모르면 측정 후 결과에서 잴 수 있어요. 성별은 사이즈 추천에 써요</small>
   </div>
 
   <div class="buttons">
@@ -128,9 +157,23 @@ details li{margin:4px 0;color:var(--sub)}
       <div class="cards" id="sizeCards"></div>
       <dl id="sizeDetail"></dl>
     </div>
+    <h3>추천 사이즈</h3>
+    <div class="cards" id="recoCards"></div>
+    <p class="note">일반적인 국내 기성복 치수를 바탕으로 한 참고용 추천이에요. 브랜드와 핏(슬림·오버핏)에 따라 다를 수 있어요.</p>
+    <div class="saverow"><button id="btnSave" class="primary">이 결과 저장</button><span id="saveMsg" class="note"></span></div>
     <h3>자세한 값</h3>
     <dl id="detail"></dl>
     <p class="note" id="note"></p>
+  </section>
+
+  <section id="history" hidden>
+    <h2>측정 기록</h2>
+    <p class="note">기록은 이 휴대폰(브라우저)에만 저장돼요. 브라우저 데이터를 지우면 함께 지워져요.</p>
+    <div class="cmpbar"><label for="cmpBase">비교할 이전 기록</label><select id="cmpBase"></select></div>
+    <div class="scroll"><table id="cmpTable"></table></div>
+    <h3>전체 기록</h3>
+    <ul id="histList"></ul>
+    <div class="saverow"><button id="btnCopy">기록 JSON 복사</button><span id="copyMsg" class="note"></span></div>
   </section>
 
   <details>
@@ -686,6 +729,9 @@ function showResult(r) {
     "팔 길이 = 어깨→팔꿈치→손목, 다리 길이 = 고관절→무릎→발목→바닥, 안쪽 다리길이 = 가랑이→바닥 기준입니다. " +
     "사진 한 장으로 잰 추정값이라 ±2cm 정도 차이가 날 수 있어요. 참고용이며 의료 진단이 아닙니다.";
   renderSize(r, H);
+  renderReco(r, H);
+  $("btnSave").textContent = r.savedT ? "저장된 기록 업데이트" : "이 결과 저장";
+  $("saveMsg").textContent = "";
   $("result").hidden = false;
   if (!r.shown) { r.shown = true; $("result").scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
@@ -736,6 +782,125 @@ $("size").addEventListener("click", (e) => {
     if (stream) { $("stage").scrollIntoView({ behavior: "smooth", block: "start" }); showMsg("몸을 90° 돌려 옆모습으로 서 주세요."); }
   } else if (id === "btnSideCancel") { setStep("front"); showResult(lastResult); }
 });
+
+// ---------- 4단계: 사이즈 추천 ----------
+// 가슴둘레(cm) 상한 → 상의 호칭. 일반적인 국내 기성복 기준의 대략값 (브랜드별로 다름)
+const TOP_SIZES = {
+  m: [[88, "XS (85)"], [93, "S (90)"], [98, "M (95)"], [103, "L (100)"], [108, "XL (105)"], [113, "2XL (110)"], [Infinity, "3XL (115)"]],
+  f: [[82, "XS (44·85)"], [86, "S (55·90)"], [90, "M (66·95)"], [95, "L (77·100)"], [100, "XL (88·105)"], [Infinity, "2XL (99·110)"]],
+};
+const gender = () => ($("gender").value === "f" ? "f" : "m");
+const topSize = (chest) => TOP_SIZES[gender()].find(([max]) => chest < max)[1];
+const bottomSize = (waist) => { const inch = waist / 2.54; return { inch, size: Math.round(inch) }; };
+try { const g = localStorage.getItem("fitting.gender"); if (g) $("gender").value = g; } catch {}
+$("gender").addEventListener("change", () => {
+  try { localStorage.setItem("fitting.gender", $("gender").value); } catch {}
+  if (lastResult) showResult(lastResult);
+});
+
+// 결과에서 cm 값 모으기 (키가 없으면 null)
+function numbers(r, H) {
+  const W = r.widths, S = r.side && r.side.depths;
+  const v = (x) => (x == null || !H ? null : x * H);
+  const circ = (k) => (W && W[k] && S && S[k] != null && H ? ellipse(W[k].w * H, S[k] * H) * (CIRC_K[k] || 1) : null);
+  return {
+    shoulderDiff: v(r.rel.shoulderDiff), armL: v(r.rel.armL), armR: v(r.rel.armR), legL: v(r.rel.legL), legR: v(r.rel.legR),
+    inseam: v(r.rel.inseam), torso: v(r.rel.torso), outseam: v(W && W.waist ? 1 - W.waist.f : null),
+    shoulderWidth: v(W && W.shoulder && W.shoulder.w), chest: circ("chest"), waist: circ("waist"), hip: circ("hip"), thigh: circ("thigh"),
+  };
+}
+function renderReco(r, H) {
+  const n = numbers(r, H);
+  const top = n.chest ? topSize(n.chest) : null, bottom = n.waist ? bottomSize(n.waist) : null;
+  const need = !H ? "키 필요" : !r.side ? "측면 측정 필요" : "";
+  $("recoCards").innerHTML = [
+    `<div class="card reco"><span>상의</span><b>${top || "-"}</b><em>${top ? `가슴둘레 ${n.chest.toFixed(1)}cm 기준` : need || "가슴둘레를 못 읽음"}</em></div>`,
+    `<div class="card reco"><span>하의 (허리)</span><b>${bottom ? bottom.size + "인치" : "-"}</b><em>${bottom ? `허리둘레 ${n.waist.toFixed(1)}cm = ${bottom.inch.toFixed(1)}인치` : need || "허리둘레를 못 읽음"}</em></div>`,
+  ].join("");
+}
+
+// ---------- 4단계: 기록 저장·비교 (이 기기 브라우저에만 저장) ----------
+const HKEY = "fitting.history";
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
+function loadHist() { try { const a = JSON.parse(localStorage.getItem(HKEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
+function saveHist(a) { try { localStorage.setItem(HKEY, JSON.stringify(a)); return true; } catch { return false; } }
+function stamp(d) { const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+function summarize(r) {
+  const H = heightCm(), n = numbers(r, H), abs = Math.abs(r.deg);
+  const top = n.chest ? topSize(n.chest) : null, bottom = n.waist ? bottomSize(n.waist) : null;
+  return {
+    t: r.savedT || Date.now(), measuredAt: stamp(new Date(r.savedT || Date.now())), heightCm: H, gender: gender(),
+    shoulder: { tiltDeg: Math.round(abs * 100) / 100, lowerSide: abs < 0.3 ? null : r.deg > 0 ? "right" : "left", heightDiffCm: r1(n.shoulderDiff), level: level(r.deg).key },
+    arm: { leftCm: r1(n.armL), rightCm: r1(n.armR) },
+    leg: { leftCm: r1(n.legL), rightCm: r1(n.legR), inseamCm: r1(n.inseam) },
+    upper: { shoulderWidthCm: r1(n.shoulderWidth), chestCm: r1(n.chest), waistCm: r1(n.waist), torsoCm: r1(n.torso), size: top },
+    lower: { hipCm: r1(n.hip), thighCm: r1(n.thigh), outseamCm: r1(n.outseam), size: bottom ? String(bottom.size) : null },
+  };
+}
+$("btnSave").addEventListener("click", () => {
+  if (!lastResult) return;
+  if (!heightCm()) { $("saveMsg").textContent = "키를 먼저 입력하거나 측정해 주세요. (cm 값이 있어야 비교할 수 있어요)"; return; }
+  const rec = summarize(lastResult), list = loadHist().filter((x) => x.t !== rec.t);
+  list.push(rec); list.sort((a, b) => b.t - a.t);
+  if (!saveHist(list)) { $("saveMsg").textContent = "이 브라우저에서는 저장할 수 없어요."; return; }
+  const updated = !!lastResult.savedT;
+  lastResult.savedT = rec.t;
+  $("btnSave").textContent = "저장된 기록 업데이트";
+  $("saveMsg").textContent = `${updated ? "업데이트" : "저장"}했어요 (${rec.measuredAt})`;
+  renderHistory();
+});
+
+const CMP_ROWS = [
+  ["키", (x) => x.heightCm, "cm"], ["어깨 기울기", (x) => x.shoulder.tiltDeg, "°"], ["어깨 높이 차", (x) => x.shoulder.heightDiffCm, "cm"],
+  ["왼팔", (x) => x.arm.leftCm, "cm"], ["오른팔", (x) => x.arm.rightCm, "cm"], ["왼다리", (x) => x.leg.leftCm, "cm"], ["오른다리", (x) => x.leg.rightCm, "cm"],
+  ["바지 안기장", (x) => x.leg.inseamCm, "cm"], ["어깨너비", (x) => x.upper.shoulderWidthCm, "cm"], ["가슴둘레", (x) => x.upper.chestCm, "cm"],
+  ["허리둘레", (x) => x.upper.waistCm, "cm"], ["상체 길이", (x) => x.upper.torsoCm, "cm"], ["엉덩이둘레", (x) => x.lower.hipCm, "cm"],
+  ["허벅지둘레", (x) => x.lower.thighCm, "cm"], ["바지 겉기장", (x) => x.lower.outseamCm, "cm"],
+  ["상의 사이즈", (x) => x.upper.size, ""], ["하의 사이즈", (x) => (x.lower.size ? x.lower.size + "인치" : null), ""],
+];
+function renderHistory() {
+  const list = loadHist();
+  $("history").hidden = !list.length;
+  if (!list.length) return;
+  const latest = list[0], olders = list.slice(1);
+  const prevSel = $("cmpBase").value;
+  $("cmpBase").innerHTML = olders.length
+    ? olders.map((x) => `<option value="${esc(x.t)}">${esc(x.measuredAt)}</option>`).join("")
+    : `<option value="">이전 기록 없음</option>`;
+  if (olders.some((x) => String(x.t) === prevSel)) $("cmpBase").value = prevSel;
+  $("cmpBase").disabled = !olders.length;
+  const base = olders.find((x) => String(x.t) === $("cmpBase").value) || null;
+  const val = (f, x) => { try { const v = f(x); return v == null ? null : v; } catch { return null; } };
+  const cell = (v, u) => (v == null ? "-" : esc(v) + (typeof v === "number" ? " " + u : ""));
+  const rows = CMP_ROWS.map(([name, f, u]) => {
+    const a = base ? val(f, base) : null, b = val(f, latest);
+    let d = "";
+    if (typeof a === "number" && typeof b === "number") {
+      const diff = Math.round((b - a) * 10) / 10;
+      d = diff === 0 ? "0" : `<span class="${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}</span>`;
+    } else if (base && a !== b && a != null && b != null) d = "바뀜";
+    return `<tr><td>${name}</td>${base ? `<td>${cell(a, u)}</td>` : ""}<td>${cell(b, u)}</td>${base ? `<td>${d}</td>` : ""}</tr>`;
+  });
+  $("cmpTable").innerHTML = `<tr><th>항목</th>${base ? `<th>${esc(base.measuredAt.slice(5))}</th>` : ""}<th>최근 ${esc(latest.measuredAt.slice(5))}</th>${base ? "<th>변화</th>" : ""}</tr>` + rows.join("");
+  $("histList").innerHTML = list.map((x) => `<li><div><b>${esc(x.measuredAt)}</b><span>키 ${cell(x.heightCm, "cm")} · 상의 ${esc(x.upper.size || "-")} · 하의 ${esc(x.lower.size ? x.lower.size + "인치" : "-")} · 가슴/허리/엉덩이 ${esc([x.upper.chestCm, x.upper.waistCm, x.lower.hipCm].map((v) => v ?? "-").join("/"))}</span></div><button data-del="${esc(x.t)}">삭제</button></li>`).join("");
+}
+$("cmpBase").addEventListener("change", renderHistory);
+$("histList").addEventListener("click", (e) => {
+  const t = e.target.dataset && e.target.dataset.del;
+  if (!t) return;
+  const rec = loadHist().find((x) => String(x.t) === t);
+  if (!rec || !confirm(`${rec.measuredAt} 기록을 삭제할까요? 되돌릴 수 없어요.`)) return;
+  saveHist(loadHist().filter((x) => String(x.t) !== t));
+  if (lastResult && String(lastResult.savedT) === t) { lastResult.savedT = null; $("btnSave").textContent = "이 결과 저장"; }
+  renderHistory();
+});
+$("btnCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(JSON.stringify(loadHist(), null, 2)); $("copyMsg").textContent = "복사했어요"; }
+  catch { $("copyMsg").textContent = "복사하지 못했어요"; }
+});
+renderHistory();
 
 // ---------- 키 측정: 크기를 아는 물체의 양 끝을 사진에서 찍기 ----------
 const calib = { active: false, pts: [] };
