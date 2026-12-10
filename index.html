@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fitting — 어깨선 측정</title>
+<title>Fitting — 체형 측정</title>
 <style>
 /*
   VOICE   차분하고 정확한 측정 도구
   IDEA    재단사의 줄자와 수평계
-  PICTURE 카메라 화면 위 관절점 + 어깨선 + 수평 기준선
+  PICTURE 카메라 화면 위 관절점 + 어깨선 + 수평 기준선 + 팔·다리 길이선
   COLOUR  짙은 남색 바탕, 흰 글자, 정상=초록 / 경미=노랑 / 주의=빨강
-  LAYOUT  위에서부터 화면, 상태 칩, 버튼, 결과 카드
+  LAYOUT  위에서부터 화면, 상태 칩, 키 입력, 버튼, 결과 카드
 */
 :root{--bg:#0f1420;--panel:#182033;--line:#2a3550;--ink:#f2f4f8;--sub:#9aa6c0;--acc:#4f8cff;--ok:#2ecc71;--warn:#f5c542;--bad:#ff5c5c}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
-header{display:flex;align-items:baseline;gap:10px;padding:14px 16px 6px}
+header{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:14px 16px 6px}
 header h1{margin:0;font-size:24px;letter-spacing:-.5px}
 header span{color:var(--sub);font-size:14px}
 main{max-width:720px;margin:0 auto;padding:0 12px 40px}
@@ -31,6 +31,11 @@ main{max-width:720px;margin:0 auto;padding:0 12px 40px}
 .chip.ok{border-color:var(--ok)}.chip.ok b{color:var(--ok)}
 .chip.warn{border-color:var(--warn)}.chip.warn b{color:var(--warn)}
 .chip.bad{border-color:var(--bad)}.chip.bad b{color:var(--bad)}
+.height{display:flex;align-items:center;gap:10px;margin:0 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.height label{font-weight:600;white-space:nowrap}
+.height input{width:110px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 10px;text-align:right}
+.height input:focus{outline:2px solid var(--acc);outline-offset:1px}
+.height small{color:var(--sub);font-size:13px}
 .buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 button,.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 12px}
 button.primary{background:var(--acc);border-color:var(--acc)}
@@ -38,20 +43,31 @@ button:disabled{opacity:.4;cursor:default}
 button:focus-visible,.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 #result{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
 #result h2{margin:0 0 4px;font-size:20px}
+#result h3{margin:18px 0 8px;font-size:16px;color:var(--sub);font-weight:600}
 #verdict{font-size:28px;font-weight:700;margin:6px 0}
 #verdict.ok{color:var(--ok)}#verdict.warn{color:var(--warn)}#verdict.bad{color:var(--bad)}
 #summary{margin:0 0 12px;font-size:17px}
 #resultImg{width:100%;border-radius:10px;display:block;margin:10px 0}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card{background:var(--bg);border-radius:10px;padding:10px 12px}
+.card span{display:block;color:var(--sub);font-size:13px}
+.card b{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.card em{font-style:normal;color:var(--sub);font-size:13px;margin-left:4px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
 dt{color:var(--sub)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .note{color:var(--sub);font-size:13px;margin-top:10px}
+.calib{display:flex;flex-wrap:wrap;gap:8px}
+.calib select,.calib input{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 10px;flex:1 1 180px}
+.calib button{flex:1 1 160px}
+#resultImg.picking{cursor:crosshair;outline:3px solid var(--warn)}
+#calibMsg.ok{color:var(--ok)}
 details{margin-top:16px;background:var(--panel);border-radius:14px;padding:12px 16px}
 summary{cursor:pointer;font-weight:600}
 details li{margin:4px 0;color:var(--sub)}
 </style>
 </head>
 <body>
-<header><h1>Fitting</h1><span>1단계 · 어깨선 평행 측정</span></header>
+<header><h1>Fitting</h1><span>2단계 · 어깨선 + 키 + 팔·다리 길이</span></header>
 <main>
   <div id="stage">
     <div id="placeholder">포즈 인식 모델을 불러오는 중…</div>
@@ -63,8 +79,15 @@ details li{margin:4px 0;color:var(--sub)}
   <div class="chips">
     <div class="chip" id="cTilt">폰 기울기 <b>-</b></div>
     <div class="chip" id="cPose">어깨 인식 <b>-</b></div>
-    <div class="chip" id="cBody">전신 <b>-</b></div>
+    <div class="chip" id="cBody">머리~발 <b>-</b></div>
     <div class="chip" id="cLive">현재 어깨 기울기 <b>-</b></div>
+  </div>
+
+  <div class="height">
+    <label for="height">키</label>
+    <input id="height" type="number" inputmode="decimal" min="80" max="230" step="0.1" placeholder="예: 170">
+    <span>cm</span>
+    <small>입력하면 길이를 cm로 보여줘요. 모르면 측정 후 결과에서 잴 수 있어요</small>
   </div>
 
   <div class="buttons">
@@ -78,19 +101,35 @@ details li{margin:4px 0;color:var(--sub)}
     <h2>측정 결과</h2>
     <div id="verdict"></div>
     <p id="summary"></p>
-    <img id="resultImg" alt="측정한 사진과 어깨선">
+    <img id="resultImg" alt="측정한 사진과 어깨선, 팔·다리 길이">
+    <h3>키 측정 (기준 물체)</h3>
+    <div class="calib">
+      <select id="refObj" aria-label="기준 물체">
+        <option value="29.7">A4 용지 긴 쪽 (29.7cm)</option>
+        <option value="21">A4 용지 짧은 쪽 (21.0cm)</option>
+        <option value="8.56">신용카드 긴 쪽 (8.56cm)</option>
+        <option value="custom">직접 입력</option>
+      </select>
+      <input id="refLen" type="number" inputmode="decimal" step="0.1" min="1" placeholder="길이 cm" aria-label="기준 물체 길이 cm" hidden>
+      <button id="btnCalib">사진에서 양 끝 찍기</button>
+    </div>
+    <p class="note" id="calibMsg">A4 용지나 카드를 가슴 앞에 몸과 나란히 들고 찍은 경우, 위 사진에서 물체의 양 끝을 차례로 누르면 키를 계산해요.</p>
+    <h3>팔·다리 길이</h3>
+    <div class="cards" id="lenCards"></div>
+    <h3>자세한 값</h3>
     <dl id="detail"></dl>
-    <p class="note">참고용 측정이며 의료 진단이 아닙니다. 어깨 높이 차이를 cm로 보여주는 기능은 2단계(키 입력으로 크기 환산)에서 추가됩니다.</p>
+    <p class="note" id="note"></p>
   </section>
 
   <details>
     <summary>촬영 방법</summary>
     <ul>
       <li>몸에 붙는 옷을 입고, 단색 벽 앞에 정면으로 똑바로 섭니다.</li>
-      <li>팔은 몸에서 살짝 벌리고, 어깨에 힘을 빼고 편하게 섭니다.</li>
-      <li>휴대폰은 세로로, 가슴 높이에서 바닥과 수직으로 세웁니다. (거치대 권장)</li>
-      <li>2~3m 떨어져서 머리부터 발끝까지 화면에 들어오게 합니다.</li>
-      <li>"폰 기울기"와 "어깨 인식"이 초록색일 때 측정하기를 누릅니다.</li>
+      <li>팔은 몸에서 살짝 벌리고 팔꿈치를 펴고, 발은 어깨너비로 벌립니다. (다리 사이가 보여야 안쪽 다리길이를 잴 수 있어요)</li>
+      <li>휴대폰은 세로로, 가슴~허리 높이에서 바닥과 수직으로 세웁니다. (거치대 권장)</li>
+      <li>2~3m 떨어져서 머리 끝부터 발바닥까지 화면에 들어오게 합니다. 모자·높은 신발은 벗어 주세요.</li>
+      <li>키를 입력하고, "폰 기울기"·"어깨 인식"·"머리~발"이 초록색일 때 측정하기를 누릅니다.</li>
+      <li>키를 모르면: A4 용지(또는 신용카드)를 가슴 앞에 몸과 나란히, 세로로 들고 찍은 뒤 결과의 "키 측정"에서 용지 위·아래 끝을 누르세요.</li>
     </ul>
   </details>
 </main>
@@ -110,21 +149,36 @@ const LEVELS = [
 const PHONE_ROLL_MAX = 1.5;   // 폰 좌우 기울기 허용(°)
 const PHONE_PITCH_MAX = 10;   // 폰 앞뒤 기울기 허용(°)
 const SAMPLE_COUNT = 30;      // 측정에 쓰는 프레임 수
+const NOSE_TO_TOP = 0.074;    // 실루엣이 없을 때: 정수리~코 ≈ 코~발바닥 × 0.074 (대략값)
 const SKELETON = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[28,30]];
 
 const $ = (id) => document.getElementById(id);
 const view = $("view"), ctx = view.getContext("2d"), video = $("video");
 let landmarker = null, mode = "VIDEO", stream = null, facing = "environment";
-let lastVideoTime = -1, liveAngle = null, sampling = null;
+let PL = null, files = null, delegate = "GPU", maskBroken = false, switching = false;
+let lastVideoTime = -1, liveAngle = null, sampling = null, frameNo = 0, lastExt = null;
 let phone = { has: false, roll: 0, pitch: 0, gx: 0, gy: 0, gz: 0 };
 
 const level = (deg) => LEVELS.find((l) => Math.abs(deg) < l.max);
 const vis = (p) => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 && (p.visibility === undefined || p.visibility === 0 || p.visibility > 0.5);
+const allVis = (lms, ids) => ids.every((i) => vis(lms[i]));
+const median = (arr) => { const s = [...arr].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 
 function setChip(id, cls, text) {
   const c = $(id); c.className = "chip " + (cls || ""); c.querySelector("b").textContent = text;
 }
 function showMsg(t) { $("msg").hidden = !t; $("msg").textContent = t || ""; }
+
+// ---------- 키 입력 (이 기기에만 기억) ----------
+function heightCm() {
+  const v = parseFloat($("height").value);
+  return v >= 80 && v <= 230 ? v : null;
+}
+try { const saved = localStorage.getItem("fitting.height"); if (saved) $("height").value = saved; } catch {}
+$("height").addEventListener("change", () => {
+  try { localStorage.setItem("fitting.height", $("height").value); } catch {}
+  if (lastResult) showResult(lastResult);
+});
 
 // ---------- 모델 로딩 ----------
 async function init() {
@@ -132,19 +186,30 @@ async function init() {
     $("placeholder").textContent = "카메라는 https 주소 또는 localhost에서만 동작합니다. (사진 불러오기는 사용 가능)";
   }
   try {
-    const { PoseLandmarker, FilesetResolver } = await import(`${BASE}/vision_bundle.mjs`);
-    const files = await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
-    const make = (delegate) => PoseLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: MODEL, delegate },
-      runningMode: "VIDEO", numPoses: 1,
-    });
-    try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+    const vision = await import(`${BASE}/vision_bundle.mjs`);
+    PL = vision.PoseLandmarker;
+    files = await vision.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+    try { await create("GPU"); } catch { await create("CPU"); }
     $("placeholder").textContent = "카메라 시작 또는 사진 불러오기를 눌러 주세요.";
     $("btnStart").disabled = !window.isSecureContext || !navigator.mediaDevices;
     $("btnFlip").disabled = $("btnStart").disabled;
   } catch (e) {
     $("placeholder").textContent = "모델을 불러오지 못했습니다: " + e.message;
   }
+}
+
+async function create(d) {
+  const next = await PL.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL, delegate: d },
+    runningMode: mode, numPoses: 1, outputSegmentationMasks: true,
+  });
+  if (landmarker) landmarker.close();
+  landmarker = next; delegate = d; maskBroken = false;
+}
+async function fallbackToCpu() {
+  if (switching || delegate === "CPU") return;
+  switching = true;
+  try { await create("CPU"); } finally { switching = false; }
 }
 
 async function setMode(m) {
@@ -177,17 +242,85 @@ function phoneOk() {
   return { ok, cls: ok ? "ok" : "bad", text: `좌우 ${phone.roll.toFixed(1)}° · 앞뒤 ${phone.pitch.toFixed(0)}°` };
 }
 
-// ---------- 어깨선 계산 ----------
-function analyze(lms, w, h) {
+// ---------- 실루엣(사람 영역)에서 정수리·발바닥·가랑이 찾기 ----------
+// 결과는 0~1 비율(화면 높이 기준)
+function bodyExtent(mask, lms) {
+  if (!mask || !allVis(lms, [0, 11, 12])) return null;
+  const mw = mask.width, mh = mask.height, m = mask.getAsFloat32Array();
+  // 일부 기기는 GPU에서 실루엣 값을 읽지 못해 전부 0이 나옴 → CPU 방식으로 전환
+  if (delegate === "GPU") {
+    let any = false;
+    for (let i = 0; i < m.length; i += 97) if (m[i] > 0.5) { any = true; break; }
+    if (!any) { maskBroken = true; return null; }
+  }
+  const on = (x, y) => m[y * mw + x] > 0.5;
+  const px = (v, n) => Math.min(n - 1, Math.max(0, Math.round(v * n)));
+  const shoulderW = Math.abs(lms[11].x - lms[12].x);
+
+  // 정수리: 코 주변 열에서 위에서부터 처음 사람 영역이 나오는 행
+  const hx0 = px(lms[0].x - shoulderW * 0.35, mw), hx1 = px(lms[0].x + shoulderW * 0.35, mw);
+  let top = null;
+  for (let y = 0, ny = px(lms[0].y, mh); y < ny && top == null; y++) {
+    let c = 0; for (let x = hx0; x <= hx1; x++) if (on(x, y)) c++;
+    if (c >= 3) top = y;
+  }
+
+  // 발바닥: 발 관절점 주변 열에서 아래에서부터 처음 사람 영역이 나오는 행
+  const feet = [27, 28, 29, 30, 31, 32].filter((i) => vis(lms[i]));
+  if (top == null || feet.length < 2) return null;
+  const fxs = feet.map((i) => lms[i].x);
+  const fx0 = px(Math.min(...fxs) - shoulderW * 0.3, mw), fx1 = px(Math.max(...fxs) + shoulderW * 0.3, mw);
+  const fyMin = px(Math.min(...feet.map((i) => lms[i].y)) - 0.02, mh);
+  let bottom = null;
+  for (let y = mh - 1; y > fyMin && bottom == null; y--) {
+    let c = 0; for (let x = fx0; x <= fx1; x++) if (on(x, y)) c++;
+    if (c >= 3) bottom = y;
+  }
+  if (bottom == null || bottom - top < mh * 0.3) return null;
+
+  // 가랑이: 양쪽 엉덩이 가운데 세로줄에서 아래로 내려가다 처음 빈 곳이 나오는 행
+  let crotch = null;
+  if (allVis(lms, [23, 24, 27, 28])) {
+    const cx = px((lms[23].x + lms[24].x) / 2, mw);
+    const y0 = px((lms[23].y + lms[24].y) / 2, mh), y1 = px(Math.min(lms[27].y, lms[28].y), mh);
+    for (let y = y0; y < y1; y++) {
+      if (!on(cx - 1, y) && !on(cx, y) && !on(cx + 1, y)) { crotch = y; break; }
+    }
+  }
+  return { top: top / mh, bottom: bottom / mh, crotch: crotch == null ? null : crotch / mh };
+}
+
+// ---------- 한 프레임 측정 ----------
+// 길이는 모두 "키(정수리~발바닥) 대비 비율"로 저장 → 나중에 입력한 키를 곱해 cm로 환산
+function measure(lms, w, h, ext) {
   const L = lms[11], R = lms[12];   // 11 = 왼쪽 어깨, 12 = 오른쪽 어깨 (사람 기준)
   if (!vis(L) || !vis(R)) return null;
   const lx = L.x * w, ly = L.y * h, rx = R.x * w, ry = R.y * h;
   const dy = ry - ly;                        // + 이면 오른쪽 어깨가 더 아래 (화면 y는 아래로 증가)
   const dx = Math.abs(rx - lx);
   const deg = Math.atan2(Math.abs(dy), dx) * 180 / Math.PI;
-  return { signed: dy > 0 ? deg : -deg, ratio: Math.abs(dy) / Math.hypot(dx, dy), lx, ly, rx, ry };
+  const r = { signed: dy > 0 ? deg : -deg, ratio: Math.abs(dy) / Math.hypot(dx, dy), lx, ly, rx, ry };
+
+  // 키에 해당하는 픽셀 길이
+  let topY, floorY, est = false;
+  if (ext) { topY = ext.top * h; floorY = ext.bottom * h; }
+  else if (allVis(lms, [0]) && [29, 30, 27, 28].some((i) => vis(lms[i]))) {
+    floorY = Math.max(...[29, 30, 27, 28].filter((i) => vis(lms[i])).map((i) => lms[i].y * h));
+    topY = lms[0].y * h - (floorY - lms[0].y * h) * NOSE_TO_TOP; est = true;
+  }
+  if (topY == null || floorY - topY < h * 0.3) return r;
+  const H = floorY - topY;
+  const d = (i, j) => Math.hypot((lms[i].x - lms[j].x) * w, (lms[i].y - lms[j].y) * h);
+
+  r.H = H; r.est = est; r.topY = topY; r.floorY = floorY;
+  r.shoulderDiff = Math.abs(dy) / H;
+  if (allVis(lms, [11, 13, 15])) r.armL = (d(11, 13) + d(13, 15)) / H;
+  if (allVis(lms, [12, 14, 16])) r.armR = (d(12, 14) + d(14, 16)) / H;
+  if (allVis(lms, [23, 25, 27])) r.legL = (d(23, 25) + d(25, 27) + Math.max(0, floorY - lms[27].y * h)) / H;
+  if (allVis(lms, [24, 26, 28])) r.legR = (d(24, 26) + d(26, 28) + Math.max(0, floorY - lms[28].y * h)) / H;
+  if (ext && ext.crotch != null) r.inseam = (floorY - ext.crotch * h) / H;
+  return r;
 }
-const fullBody = (lms) => [0, 27, 28].every((i) => vis(lms[i]));
 
 // ---------- 그리기 ----------
 function drawPose(lms, w, h, a, color) {
@@ -203,6 +336,11 @@ function drawPose(lms, w, h, a, color) {
     ctx.beginPath(); ctx.arc(lms[i].x * w, lms[i].y * h, Math.max(4, w / 160), 0, 7); ctx.fill();
   }
   if (!a) return;
+  // 정수리·발바닥 기준선
+  if (a.topY != null) {
+    ctx.setLineDash([4, 6]); ctx.strokeStyle = a.est ? "rgba(245,197,66,.9)" : "rgba(79,140,255,.9)"; ctx.lineWidth = Math.max(2, w / 500);
+    for (const y of [a.topY, a.floorY]) { ctx.beginPath(); ctx.moveTo(w * 0.15, y); ctx.lineTo(w * 0.85, y); ctx.stroke(); }
+  }
   // 수평 기준선 (높은 쪽 어깨 기준) + 어깨선
   const topY = Math.min(a.ly, a.ry), pad = Math.abs(a.rx - a.lx) * 0.4;
   const x0 = Math.min(a.lx, a.rx) - pad, x1 = Math.max(a.lx, a.rx) + pad;
@@ -236,20 +374,27 @@ function stopCamera() {
 
 function loop() {
   if (!stream) return;
-  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+  if (maskBroken && !switching) fallbackToCpu();
+  if (!switching && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const w = video.videoWidth, h = video.videoHeight;
     if (view.width !== w) { view.width = w; view.height = h; }
     ctx.drawImage(video, 0, 0, w, h);
-    const res = landmarker.detectForVideo(video, performance.now());
-    const lms = res.landmarks && res.landmarks[0];
+    // 실루엣 분석은 무거워서 측정 중에는 매 프레임, 평소에는 10프레임마다
+    const wantMask = !!sampling || frameNo++ % 10 === 0;
+    let lms = null, ext = lastExt;
+    landmarker.detectForVideo(video, performance.now(), (res) => {
+      lms = res.landmarks && res.landmarks[0];
+      if (lms && wantMask) ext = bodyExtent(res.segmentationMasks && res.segmentationMasks[0], lms);
+    });
+    if (wantMask) lastExt = ext;
     const p = phoneOk();
     setChip("cTilt", p.cls, p.text);
     let a = null;
     if (lms) {
-      a = analyze(lms, w, h);
+      a = measure(lms, w, h, ext);
       drawPose(lms, w, h, a, a ? colorOf(a.signed) : "#fff");
-      setChip("cBody", fullBody(lms) ? "ok" : "warn", fullBody(lms) ? "전신 보임" : "머리~발 다 안 보임");
+      setChip("cBody", ext ? "ok" : "warn", ext ? "인식됨" : "다 안 보임");
     } else setChip("cBody", "", "-");
     setChip("cPose", a ? "ok" : "bad", a ? "인식됨" : "안 보임");
     if (a) {
@@ -267,22 +412,29 @@ function loop() {
       }
     } else if (!p.ok) showMsg("폰을 바닥과 수직으로, 좌우로 기울지 않게 세워 주세요.");
     else if (!a) showMsg("화면 안에 정면으로 서 주세요.");
+    else if (!ext) showMsg("머리 끝부터 발바닥까지 화면에 들어오게 서 주세요.");
     else showMsg("");
   }
   requestAnimationFrame(loop);
 }
 
+const KEYS = ["shoulderDiff", "armL", "armR", "legL", "legR", "inseam"];
 function finishSampling(lms, w, h) {
   const items = sampling.items; sampling = null;
-  const vals = items.map((i) => i.signed).sort((x, y) => x - y);
-  const median = vals[Math.floor(vals.length / 2)];
+  const vals = items.map((i) => i.signed);
   const mean = vals.reduce((s, v) => s + v, 0) / vals.length;
   const sd = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length);
+  const rel = {};
+  for (const k of KEYS) { const v = items.filter((i) => i[k] != null).map((i) => i[k]); rel[k] = v.length >= items.length / 3 ? median(v) : null; }
   const last = items[items.length - 1];
-  const ratio = items.reduce((s, i) => s + i.ratio, 0) / items.length;
   showMsg("측정 완료");
-  showResult({ deg: median, sd, ratio, frames: items.length, lms, w, h, a: last, mirror: facing === "user" });
+  showResult({
+    deg: median(vals), sd, ratio: median(items.map((i) => i.ratio)), rel,
+    est: items.filter((i) => i.H).every((i) => i.est) && items.some((i) => i.H),
+    frames: items.length, lms, w, h, a: last, mirror: facing === "user", image: snapshot(),
+  });
 }
+function snapshot() { const c = document.createElement("canvas"); c.width = view.width; c.height = view.height; c.getContext("2d").drawImage(view, 0, 0); return c; }
 
 // ---------- 사진 불러오기 ----------
 async function onFile(e) {
@@ -297,51 +449,138 @@ async function onFile(e) {
   $("placeholder").hidden = true; $("btnMeasure").disabled = true;
   ctx.drawImage(img, 0, 0, w, h);
   await setMode("IMAGE");
-  const res = landmarker.detect(img);
-  const lms = res.landmarks && res.landmarks[0];
-  const a = lms && analyze(lms, w, h);
+  let lms = null, ext = null;
+  const run = () => landmarker.detect(img, (res) => {
+    lms = res.landmarks && res.landmarks[0];
+    if (lms) ext = bodyExtent(res.segmentationMasks && res.segmentationMasks[0], lms);
+  });
+  run();
+  if (maskBroken) { showMsg("실루엣 분석 방식을 바꾸는 중…"); await fallbackToCpu(); run(); }
+  const a = lms && measure(lms, w, h, ext);
   setChip("cTilt", "", "사진");
   setChip("cPose", a ? "ok" : "bad", a ? "인식됨" : "안 보임");
-  setChip("cBody", lms && fullBody(lms) ? "ok" : "warn", lms && fullBody(lms) ? "전신 보임" : "머리~발 다 안 보임");
+  setChip("cBody", ext ? "ok" : "warn", ext ? "인식됨" : "다 안 보임");
   if (!a) { showMsg("사진에서 양쪽 어깨를 찾지 못했습니다."); setChip("cLive", "", "-"); return; }
   drawPose(lms, w, h, a, colorOf(a.signed));
   setChip("cLive", level(a.signed).key, `${Math.abs(a.signed).toFixed(1)}°`);
   showMsg("사진 측정 완료 — 찍을 때 폰이 기울었다면 결과가 달라질 수 있어요.");
-  showResult({ deg: a.signed, sd: null, ratio: a.ratio, frames: 1, lms, w, h, a, mirror: false, fromPhoto: true });
+  const rel = {}; for (const k of KEYS) rel[k] = a[k] ?? null;
+  showResult({ deg: a.signed, sd: null, ratio: a.ratio, rel, est: !!a.est, frames: 1, lms, w, h, a, mirror: false, fromPhoto: true, image: snapshot() });
 }
 
 // ---------- 결과 ----------
+let lastResult = null;
 function showResult(r) {
+  lastResult = r;
+  const H = heightCm();
+  const cm = (v) => (v == null ? null : H ? v * H : null);
+  const fmt = (v) => (v == null ? "-" : H ? `${(v * H).toFixed(1)} cm` : `키의 ${(v * 100).toFixed(1)}%`);
   const lv = level(r.deg), abs = Math.abs(r.deg);
   $("verdict").className = lv.key; $("verdict").textContent = lv.label;
-  const side = abs < 0.3 ? "양쪽 어깨 높이가 거의 같아요." : `${r.deg > 0 ? "오른쪽" : "왼쪽"} 어깨가 더 낮아요.`;
+  const side = abs < 0.3 ? "양쪽 어깨 높이가 거의 같아요." : `${r.deg > 0 ? "오른쪽" : "왼쪽"} 어깨가 ${cm(r.rel.shoulderDiff) ? cm(r.rel.shoulderDiff).toFixed(1) + "cm " : ""}더 낮아요.`;
   $("summary").textContent = `${side} 어깨선 기울기 ${abs.toFixed(1)}°`;
 
-  // 결과 이미지: 현재 화면 + 라벨
-  const out = document.createElement("canvas"); out.width = view.width; out.height = view.height;
+  // 결과 이미지: 측정 순간 화면 + 라벨
+  const out = document.createElement("canvas"); out.width = r.image.width; out.height = r.image.height;
   const o = out.getContext("2d");
   if (r.mirror) { o.translate(out.width, 0); o.scale(-1, 1); }
-  o.drawImage(view, 0, 0);
+  o.drawImage(r.image, 0, 0);
   o.setTransform(1, 0, 0, 1, 0, 0);
-  const fs = Math.max(16, out.width / 28), mx = (x) => (r.mirror ? out.width - x : x);
-  o.font = `700 ${fs}px system-ui,sans-serif`; o.textAlign = "center"; o.lineWidth = fs / 5; o.strokeStyle = "rgba(0,0,0,.7)"; o.fillStyle = "#fff";
-  for (const [x, y, t] of [[r.a.lx, r.a.ly, "왼쪽"], [r.a.rx, r.a.ry, "오른쪽"]]) {
-    o.strokeText(t, mx(x), y - fs * 0.9); o.fillText(t, mx(x), y - fs * 0.9);
+  const fs = Math.max(16, out.width / 30), mx = (x) => (r.mirror ? out.width - x : x);
+  o.font = `700 ${fs}px system-ui,sans-serif`; o.textAlign = "center"; o.lineWidth = fs / 5; o.strokeStyle = "rgba(0,0,0,.75)"; o.fillStyle = "#fff";
+  const label = (x, y, t) => { o.strokeText(t, mx(x), y); o.fillText(t, mx(x), y); };
+  label(r.a.lx, r.a.ly - fs * 0.9, "왼쪽"); label(r.a.rx, r.a.ry - fs * 0.9, "오른쪽");
+  const P = (i) => [r.lms[i].x * r.w, r.lms[i].y * r.h];
+  const short = (v) => (v == null ? null : H ? `${(v * H).toFixed(0)}cm` : `${(v * 100).toFixed(0)}%`);
+  for (const [k, i] of [["armL", 13], ["armR", 14], ["legL", 25], ["legR", 26]]) {
+    const t = short(r.rel[k]); if (!t || !vis(r.lms[i])) continue;
+    const [x, y] = P(i); label(x, y - fs * 0.6, t);
   }
+  r.out = out;
   $("resultImg").src = out.toDataURL("image/jpeg", 0.85);
+  calib.active = false; calib.pts = []; $("resultImg").classList.remove("picking");
+  $("btnCalib").disabled = !r.a.H;
+  if (!r.a.H) setCalibMsg("머리 끝~발바닥이 다 보이지 않아 키를 잴 수 없어요. 전신이 나오게 다시 측정해 주세요.");
+
+  const diff = (a, b) => (a != null && b != null ? Math.abs(a - b) : null);
+  const card = (name, v, extra) => `<div class="card"><span>${name}</span><b>${fmt(v)}</b>${extra ? `<em>${extra}</em>` : ""}</div>`;
+  $("lenCards").innerHTML = [
+    card("왼팔", r.rel.armL), card("오른팔", r.rel.armR),
+    card("왼다리", r.rel.legL), card("오른다리", r.rel.legR),
+    card("안쪽 다리길이", r.rel.inseam, r.rel.inseam == null ? "다리 사이가 안 보임" : ""),
+    card("어깨 높이 차", r.rel.shoulderDiff),
+  ].join("");
 
   const rows = [
     ["어깨선 기울기", `${abs.toFixed(2)}°`],
-    ["낮은 쪽", abs < 0.3 ? "-" : r.deg > 0 ? "오른쪽" : "왼쪽"],
-    ["높이 차 (어깨너비 대비)", `${(r.ratio * 100).toFixed(1)}%`],
+    ["낮은 쪽 어깨", abs < 0.3 ? "-" : r.deg > 0 ? "오른쪽" : "왼쪽"],
+    ["어깨 높이 차 (어깨너비 대비)", `${(r.ratio * 100).toFixed(1)}%`],
+    ["팔 길이 좌우 차", fmt(diff(r.rel.armL, r.rel.armR))],
+    ["다리 길이 좌우 차", fmt(diff(r.rel.legL, r.rel.legR))],
+    ["키", H ? `${H} cm${r.measuredH && Math.abs(r.measuredH - H) < 0.05 ? " (기준 물체로 측정)" : " (입력값)"}` : "입력 안 함"],
+    ["키 기준점", r.est ? "추정 (머리·발 실루엣을 못 찾음)" : "실루엣 (정수리~발바닥)"],
     ["사용한 프레임", r.fromPhoto ? "사진 1장" : `${r.frames}개`],
   ];
   if (r.sd != null) rows.push(["측정 흔들림", `±${r.sd.toFixed(2)}°${r.sd > 1 ? " (큼 — 다시 측정 권장)" : ""}`]);
   if (phone.has && !r.fromPhoto) rows.push(["측정 시 폰 기울기", `좌우 ${phone.roll.toFixed(1)}° · 앞뒤 ${phone.pitch.toFixed(0)}°`]);
   $("detail").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+
+  $("note").textContent = (H ? "" : "키를 입력하면 길이가 cm로 바뀌어요. ") +
+    "팔 길이 = 어깨→팔꿈치→손목, 다리 길이 = 고관절→무릎→발목→바닥, 안쪽 다리길이 = 가랑이→바닥 기준입니다. " +
+    "사진 한 장으로 잰 추정값이라 ±2cm 정도 차이가 날 수 있어요. 참고용이며 의료 진단이 아닙니다.";
   $("result").hidden = false;
-  $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!r.shown) { r.shown = true; $("result").scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
+
+// ---------- 키 측정: 크기를 아는 물체의 양 끝을 사진에서 찍기 ----------
+const calib = { active: false, pts: [] };
+function setCalibMsg(t, ok) { $("calibMsg").textContent = t; $("calibMsg").className = "note" + (ok ? " ok" : ""); }
+function refLength() {
+  const v = $("refObj").value === "custom" ? parseFloat($("refLen").value) : parseFloat($("refObj").value);
+  return v > 0 ? v : null;
+}
+function drawCalib() {
+  const r = lastResult, c = document.createElement("canvas");
+  c.width = r.out.width; c.height = r.out.height;
+  const o = c.getContext("2d"); o.drawImage(r.out, 0, 0);
+  const s = Math.max(6, c.width / 120);
+  o.strokeStyle = "#f5c542"; o.fillStyle = "#f5c542"; o.lineWidth = s / 2.5;
+  for (const [x, y] of calib.pts) {
+    o.beginPath(); o.arc(x, y, s, 0, 7); o.stroke();
+    o.beginPath(); o.moveTo(x - s * 2, y); o.lineTo(x + s * 2, y); o.moveTo(x, y - s * 2); o.lineTo(x, y + s * 2); o.stroke();
+  }
+  if (calib.pts.length === 2) { o.beginPath(); o.moveTo(...calib.pts[0]); o.lineTo(...calib.pts[1]); o.stroke(); }
+  $("resultImg").src = c.toDataURL("image/jpeg", 0.85);
+}
+$("refObj").addEventListener("change", () => { $("refLen").hidden = $("refObj").value !== "custom"; });
+$("btnCalib").addEventListener("click", () => {
+  if (!lastResult || !lastResult.a.H) return;
+  if (!refLength()) { setCalibMsg("기준 물체의 길이(cm)를 입력해 주세요."); return; }
+  calib.active = true; calib.pts = []; drawCalib();
+  $("resultImg").classList.add("picking");
+  $("resultImg").scrollIntoView({ behavior: "smooth", block: "center" });
+  setCalibMsg("사진에서 물체의 한쪽 끝을 누르세요. (1/2)");
+});
+$("resultImg").addEventListener("click", (e) => {
+  if (!calib.active) return;
+  const img = e.currentTarget, rect = img.getBoundingClientRect(), r = lastResult;
+  const x = (e.clientX - rect.left) * r.out.width / rect.width;
+  const y = (e.clientY - rect.top) * r.out.height / rect.height;
+  calib.pts.push([x, y]); drawCalib();
+  if (calib.pts.length < 2) { setCalibMsg("이제 반대쪽 끝을 누르세요. (2/2)"); return; }
+  calib.active = false; img.classList.remove("picking");
+  const dist = Math.hypot(calib.pts[0][0] - calib.pts[1][0], calib.pts[0][1] - calib.pts[1][1]);
+  if (dist < 10) { setCalibMsg("두 점이 너무 가까워요. 다시 찍어 주세요."); return; }
+  const cmPerPx = refLength() / dist, measured = Math.round(r.a.H * cmPerPx * 10) / 10;
+  if (measured < 80 || measured > 230) { setCalibMsg(`계산된 키가 ${measured}cm라 맞지 않아요. 물체 양 끝을 다시 찍어 주세요.`); return; }
+  $("height").value = measured;
+  try { localStorage.setItem("fitting.height", String(measured)); } catch {}
+  r.measuredH = measured;
+  const pts = calib.pts;
+  showResult(r);
+  calib.pts = pts; drawCalib();
+  setCalibMsg(`측정된 키: ${measured}cm (물체 ${refLength()}cm = ${dist.toFixed(0)}px). 이 값으로 길이를 다시 계산했어요. 물체를 몸과 같은 거리에서 들고 있어야 정확해요.`, true);
+});
 
 $("btnStart").addEventListener("click", startCamera);
 $("btnFlip").addEventListener("click", () => { facing = facing === "user" ? "environment" : "user"; startCamera(); });
