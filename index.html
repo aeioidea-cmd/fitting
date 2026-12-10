@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitting — 어깨선 측정</title>
+<style>
+/*
+  VOICE   차분하고 정확한 측정 도구
+  IDEA    재단사의 줄자와 수평계
+  PICTURE 카메라 화면 위 관절점 + 어깨선 + 수평 기준선
+  COLOUR  짙은 남색 바탕, 흰 글자, 정상=초록 / 경미=노랑 / 주의=빨강
+  LAYOUT  위에서부터 화면, 상태 칩, 버튼, 결과 카드
+*/
+:root{--bg:#0f1420;--panel:#182033;--line:#2a3550;--ink:#f2f4f8;--sub:#9aa6c0;--acc:#4f8cff;--ok:#2ecc71;--warn:#f5c542;--bad:#ff5c5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+header{display:flex;align-items:baseline;gap:10px;padding:14px 16px 6px}
+header h1{margin:0;font-size:24px;letter-spacing:-.5px}
+header span{color:var(--sub);font-size:14px}
+main{max-width:720px;margin:0 auto;padding:0 12px 40px}
+#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;min-height:240px;display:flex;align-items:center;justify-content:center}
+#view{display:block;width:100%;height:auto;max-height:72vh;object-fit:contain}
+#view.mirror{transform:scaleX(-1)}
+#video{display:none}
+#msg{position:absolute;inset:auto 0 0 0;padding:10px 12px;background:linear-gradient(transparent,rgba(0,0,0,.75));font-size:15px;text-align:center}
+#placeholder{color:var(--sub);text-align:center;padding:40px 20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--sub)}
+.chip b{color:var(--ink);font-weight:600}
+.chip.ok{border-color:var(--ok)}.chip.ok b{color:var(--ok)}
+.chip.warn{border-color:var(--warn)}.chip.warn b{color:var(--warn)}
+.chip.bad{border-color:var(--bad)}.chip.bad b{color:var(--bad)}
+.buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button,.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 12px}
+button.primary{background:var(--acc);border-color:var(--acc)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+#result{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+#result h2{margin:0 0 4px;font-size:20px}
+#verdict{font-size:28px;font-weight:700;margin:6px 0}
+#verdict.ok{color:var(--ok)}#verdict.warn{color:var(--warn)}#verdict.bad{color:var(--bad)}
+#summary{margin:0 0 12px;font-size:17px}
+#resultImg{width:100%;border-radius:10px;display:block;margin:10px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dt{color:var(--sub)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.note{color:var(--sub);font-size:13px;margin-top:10px}
+details{margin-top:16px;background:var(--panel);border-radius:14px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600}
+details li{margin:4px 0;color:var(--sub)}
+</style>
+</head>
+<body>
+<header><h1>Fitting</h1><span>1단계 · 어깨선 평행 측정</span></header>
+<main>
+  <div id="stage">
+    <div id="placeholder">포즈 인식 모델을 불러오는 중…</div>
+    <canvas id="view" hidden></canvas>
+    <video id="video" playsinline muted></video>
+    <div id="msg" hidden></div>
+  </div>
+
+  <div class="chips">
+    <div class="chip" id="cTilt">폰 기울기 <b>-</b></div>
+    <div class="chip" id="cPose">어깨 인식 <b>-</b></div>
+    <div class="chip" id="cBody">전신 <b>-</b></div>
+    <div class="chip" id="cLive">현재 어깨 기울기 <b>-</b></div>
+  </div>
+
+  <div class="buttons">
+    <button id="btnStart" class="primary" disabled>카메라 시작</button>
+    <button id="btnFlip" disabled>전면/후면 전환</button>
+    <button id="btnMeasure" class="primary" disabled>측정하기 (약 1초)</button>
+    <label class="btn" id="btnFile">사진 불러오기<input type="file" id="file" accept="image/*" hidden></label>
+  </div>
+
+  <section id="result" hidden>
+    <h2>측정 결과</h2>
+    <div id="verdict"></div>
+    <p id="summary"></p>
+    <img id="resultImg" alt="측정한 사진과 어깨선">
+    <dl id="detail"></dl>
+    <p class="note">참고용 측정이며 의료 진단이 아닙니다. 어깨 높이 차이를 cm로 보여주는 기능은 2단계(키 입력으로 크기 환산)에서 추가됩니다.</p>
+  </section>
+
+  <details>
+    <summary>촬영 방법</summary>
+    <ul>
+      <li>몸에 붙는 옷을 입고, 단색 벽 앞에 정면으로 똑바로 섭니다.</li>
+      <li>팔은 몸에서 살짝 벌리고, 어깨에 힘을 빼고 편하게 섭니다.</li>
+      <li>휴대폰은 세로로, 가슴 높이에서 바닥과 수직으로 세웁니다. (거치대 권장)</li>
+      <li>2~3m 떨어져서 머리부터 발끝까지 화면에 들어오게 합니다.</li>
+      <li>"폰 기울기"와 "어깨 인식"이 초록색일 때 측정하기를 누릅니다.</li>
+    </ul>
+  </details>
+</main>
+
+<script type="module">
+{
+const VER = "0.10.14";
+const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
+const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+
+// 판정 기준 (Fitting.md 3.2)
+const LEVELS = [
+  { max: 1.0, key: "ok", label: "정상 (평행)" },
+  { max: 2.5, key: "warn", label: "경미한 불균형" },
+  { max: Infinity, key: "bad", label: "불균형 주의" },
+];
+const PHONE_ROLL_MAX = 1.5;   // 폰 좌우 기울기 허용(°)
+const PHONE_PITCH_MAX = 10;   // 폰 앞뒤 기울기 허용(°)
+const SAMPLE_COUNT = 30;      // 측정에 쓰는 프레임 수
+const SKELETON = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[28,30]];
+
+const $ = (id) => document.getElementById(id);
+const view = $("view"), ctx = view.getContext("2d"), video = $("video");
+let landmarker = null, mode = "VIDEO", stream = null, facing = "environment";
+let lastVideoTime = -1, liveAngle = null, sampling = null;
+let phone = { has: false, roll: 0, pitch: 0, gx: 0, gy: 0, gz: 0 };
+
+const level = (deg) => LEVELS.find((l) => Math.abs(deg) < l.max);
+const vis = (p) => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 && (p.visibility === undefined || p.visibility === 0 || p.visibility > 0.5);
+
+function setChip(id, cls, text) {
+  const c = $(id); c.className = "chip " + (cls || ""); c.querySelector("b").textContent = text;
+}
+function showMsg(t) { $("msg").hidden = !t; $("msg").textContent = t || ""; }
+
+// ---------- 모델 로딩 ----------
+async function init() {
+  if (!window.isSecureContext) {
+    $("placeholder").textContent = "카메라는 https 주소 또는 localhost에서만 동작합니다. (사진 불러오기는 사용 가능)";
+  }
+  try {
+    const { PoseLandmarker, FilesetResolver } = await import(`${BASE}/vision_bundle.mjs`);
+    const files = await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+    const make = (delegate) => PoseLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: MODEL, delegate },
+      runningMode: "VIDEO", numPoses: 1,
+    });
+    try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+    $("placeholder").textContent = "카메라 시작 또는 사진 불러오기를 눌러 주세요.";
+    $("btnStart").disabled = !window.isSecureContext || !navigator.mediaDevices;
+    $("btnFlip").disabled = $("btnStart").disabled;
+  } catch (e) {
+    $("placeholder").textContent = "모델을 불러오지 못했습니다: " + e.message;
+  }
+}
+
+async function setMode(m) {
+  if (mode !== m) { await landmarker.setOptions({ runningMode: m }); mode = m; }
+}
+
+// ---------- 폰 기울기 센서 ----------
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null) return;
+  const k = phone.has ? 0.15 : 1;
+  phone.gx += (g.x - phone.gx) * k; phone.gy += (g.y - phone.gy) * k; phone.gz += (g.z - phone.gz) * k;
+  phone.has = true;
+  // 세로로 세운 폰: 중력이 y축 방향. roll = 화면 평면 안에서 돌아간 각도, pitch = 앞뒤로 젖혀진 각도
+  phone.roll = Math.atan2(Math.abs(phone.gx), Math.abs(phone.gy)) * 180 / Math.PI;
+  phone.pitch = Math.atan2(Math.abs(phone.gz), Math.hypot(phone.gx, phone.gy)) * 180 / Math.PI;
+}
+async function enableSensor() {
+  try {
+    if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+      if (await DeviceMotionEvent.requestPermission() !== "granted") return;  // iOS
+    }
+    window.addEventListener("devicemotion", onMotion);
+  } catch { /* 센서 없음 */ }
+}
+function phoneOk() {
+  if (!phone.has) return { ok: true, cls: "", text: "센서 없음" };
+  if (phone.roll > 20) return { ok: false, cls: "bad", text: "세로로 세워 주세요" };
+  const ok = phone.roll <= PHONE_ROLL_MAX && phone.pitch <= PHONE_PITCH_MAX;
+  return { ok, cls: ok ? "ok" : "bad", text: `좌우 ${phone.roll.toFixed(1)}° · 앞뒤 ${phone.pitch.toFixed(0)}°` };
+}
+
+// ---------- 어깨선 계산 ----------
+function analyze(lms, w, h) {
+  const L = lms[11], R = lms[12];   // 11 = 왼쪽 어깨, 12 = 오른쪽 어깨 (사람 기준)
+  if (!vis(L) || !vis(R)) return null;
+  const lx = L.x * w, ly = L.y * h, rx = R.x * w, ry = R.y * h;
+  const dy = ry - ly;                        // + 이면 오른쪽 어깨가 더 아래 (화면 y는 아래로 증가)
+  const dx = Math.abs(rx - lx);
+  const deg = Math.atan2(Math.abs(dy), dx) * 180 / Math.PI;
+  return { signed: dy > 0 ? deg : -deg, ratio: Math.abs(dy) / Math.hypot(dx, dy), lx, ly, rx, ry };
+}
+const fullBody = (lms) => [0, 27, 28].every((i) => vis(lms[i]));
+
+// ---------- 그리기 ----------
+function drawPose(lms, w, h, a, color) {
+  ctx.lineWidth = Math.max(2, w / 300);
+  ctx.strokeStyle = "rgba(255,255,255,.7)";
+  for (const [i, j] of SKELETON) {
+    if (!vis(lms[i]) || !vis(lms[j])) continue;
+    ctx.beginPath(); ctx.moveTo(lms[i].x * w, lms[i].y * h); ctx.lineTo(lms[j].x * w, lms[j].y * h); ctx.stroke();
+  }
+  ctx.fillStyle = "#4f8cff";
+  for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+    if (!vis(lms[i])) continue;
+    ctx.beginPath(); ctx.arc(lms[i].x * w, lms[i].y * h, Math.max(4, w / 160), 0, 7); ctx.fill();
+  }
+  if (!a) return;
+  // 수평 기준선 (높은 쪽 어깨 기준) + 어깨선
+  const topY = Math.min(a.ly, a.ry), pad = Math.abs(a.rx - a.lx) * 0.4;
+  const x0 = Math.min(a.lx, a.rx) - pad, x1 = Math.max(a.lx, a.rx) + pad;
+  ctx.setLineDash([10, 8]); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = Math.max(2, w / 400);
+  ctx.beginPath(); ctx.moveTo(x0, topY); ctx.lineTo(x1, topY); ctx.stroke();
+  ctx.setLineDash([]); ctx.strokeStyle = color; ctx.lineWidth = Math.max(4, w / 180);
+  ctx.beginPath(); ctx.moveTo(a.lx, a.ly); ctx.lineTo(a.rx, a.ry); ctx.stroke();
+}
+const colorOf = (deg) => ({ ok: "#2ecc71", warn: "#f5c542", bad: "#ff5c5c" })[level(deg).key];
+
+// ---------- 카메라 ----------
+async function startCamera() {
+  stopCamera();
+  await enableSensor();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false,
+    });
+  } catch (e) { showMsg("카메라를 열 수 없습니다: " + e.message); return; }
+  video.srcObject = stream; await video.play();
+  await setMode("VIDEO");
+  $("placeholder").hidden = true; view.hidden = false;
+  view.classList.toggle("mirror", facing === "user");
+  $("btnMeasure").disabled = false; $("btnStart").textContent = "카메라 다시 시작";
+  requestAnimationFrame(loop);
+}
+function stopCamera() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null; sampling = null;
+}
+
+function loop() {
+  if (!stream) return;
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const w = video.videoWidth, h = video.videoHeight;
+    if (view.width !== w) { view.width = w; view.height = h; }
+    ctx.drawImage(video, 0, 0, w, h);
+    const res = landmarker.detectForVideo(video, performance.now());
+    const lms = res.landmarks && res.landmarks[0];
+    const p = phoneOk();
+    setChip("cTilt", p.cls, p.text);
+    let a = null;
+    if (lms) {
+      a = analyze(lms, w, h);
+      drawPose(lms, w, h, a, a ? colorOf(a.signed) : "#fff");
+      setChip("cBody", fullBody(lms) ? "ok" : "warn", fullBody(lms) ? "전신 보임" : "머리~발 다 안 보임");
+    } else setChip("cBody", "", "-");
+    setChip("cPose", a ? "ok" : "bad", a ? "인식됨" : "안 보임");
+    if (a) {
+      liveAngle = liveAngle == null ? a.signed : liveAngle * 0.8 + a.signed * 0.2;
+      setChip("cLive", level(liveAngle).key, `${Math.abs(liveAngle).toFixed(1)}°`);
+    } else setChip("cLive", "", "-");
+
+    if (sampling) {
+      if (a && p.ok) sampling.items.push(a);
+      showMsg(`측정 중… ${sampling.items.length}/${SAMPLE_COUNT} (움직이지 마세요)`);
+      if (sampling.items.length >= SAMPLE_COUNT) finishSampling(lms, w, h);
+      else if (performance.now() - sampling.t0 > 6000) {
+        sampling = null;
+        showMsg(!p.ok ? "폰이 기울어져 있어 측정하지 못했습니다. 폰을 똑바로 세워 주세요." : "어깨가 잘 보이지 않아 측정하지 못했습니다.");
+      }
+    } else if (!p.ok) showMsg("폰을 바닥과 수직으로, 좌우로 기울지 않게 세워 주세요.");
+    else if (!a) showMsg("화면 안에 정면으로 서 주세요.");
+    else showMsg("");
+  }
+  requestAnimationFrame(loop);
+}
+
+function finishSampling(lms, w, h) {
+  const items = sampling.items; sampling = null;
+  const vals = items.map((i) => i.signed).sort((x, y) => x - y);
+  const median = vals[Math.floor(vals.length / 2)];
+  const mean = vals.reduce((s, v) => s + v, 0) / vals.length;
+  const sd = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length);
+  const last = items[items.length - 1];
+  const ratio = items.reduce((s, i) => s + i.ratio, 0) / items.length;
+  showMsg("측정 완료");
+  showResult({ deg: median, sd, ratio, frames: items.length, lms, w, h, a: last, mirror: facing === "user" });
+}
+
+// ---------- 사진 불러오기 ----------
+async function onFile(e) {
+  const f = e.target.files[0]; if (!f) return;
+  e.target.value = "";
+  if (!landmarker) return;
+  stopCamera();
+  const img = new Image(); img.src = URL.createObjectURL(f);
+  await img.decode();
+  const w = img.naturalWidth, h = img.naturalHeight;
+  view.width = w; view.height = h; view.hidden = false; view.classList.remove("mirror");
+  $("placeholder").hidden = true; $("btnMeasure").disabled = true;
+  ctx.drawImage(img, 0, 0, w, h);
+  await setMode("IMAGE");
+  const res = landmarker.detect(img);
+  const lms = res.landmarks && res.landmarks[0];
+  const a = lms && analyze(lms, w, h);
+  setChip("cTilt", "", "사진");
+  setChip("cPose", a ? "ok" : "bad", a ? "인식됨" : "안 보임");
+  setChip("cBody", lms && fullBody(lms) ? "ok" : "warn", lms && fullBody(lms) ? "전신 보임" : "머리~발 다 안 보임");
+  if (!a) { showMsg("사진에서 양쪽 어깨를 찾지 못했습니다."); setChip("cLive", "", "-"); return; }
+  drawPose(lms, w, h, a, colorOf(a.signed));
+  setChip("cLive", level(a.signed).key, `${Math.abs(a.signed).toFixed(1)}°`);
+  showMsg("사진 측정 완료 — 찍을 때 폰이 기울었다면 결과가 달라질 수 있어요.");
+  showResult({ deg: a.signed, sd: null, ratio: a.ratio, frames: 1, lms, w, h, a, mirror: false, fromPhoto: true });
+}
+
+// ---------- 결과 ----------
+function showResult(r) {
+  const lv = level(r.deg), abs = Math.abs(r.deg);
+  $("verdict").className = lv.key; $("verdict").textContent = lv.label;
+  const side = abs < 0.3 ? "양쪽 어깨 높이가 거의 같아요." : `${r.deg > 0 ? "오른쪽" : "왼쪽"} 어깨가 더 낮아요.`;
+  $("summary").textContent = `${side} 어깨선 기울기 ${abs.toFixed(1)}°`;
+
+  // 결과 이미지: 현재 화면 + 라벨
+  const out = document.createElement("canvas"); out.width = view.width; out.height = view.height;
+  const o = out.getContext("2d");
+  if (r.mirror) { o.translate(out.width, 0); o.scale(-1, 1); }
+  o.drawImage(view, 0, 0);
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  const fs = Math.max(16, out.width / 28), mx = (x) => (r.mirror ? out.width - x : x);
+  o.font = `700 ${fs}px system-ui,sans-serif`; o.textAlign = "center"; o.lineWidth = fs / 5; o.strokeStyle = "rgba(0,0,0,.7)"; o.fillStyle = "#fff";
+  for (const [x, y, t] of [[r.a.lx, r.a.ly, "왼쪽"], [r.a.rx, r.a.ry, "오른쪽"]]) {
+    o.strokeText(t, mx(x), y - fs * 0.9); o.fillText(t, mx(x), y - fs * 0.9);
+  }
+  $("resultImg").src = out.toDataURL("image/jpeg", 0.85);
+
+  const rows = [
+    ["어깨선 기울기", `${abs.toFixed(2)}°`],
+    ["낮은 쪽", abs < 0.3 ? "-" : r.deg > 0 ? "오른쪽" : "왼쪽"],
+    ["높이 차 (어깨너비 대비)", `${(r.ratio * 100).toFixed(1)}%`],
+    ["사용한 프레임", r.fromPhoto ? "사진 1장" : `${r.frames}개`],
+  ];
+  if (r.sd != null) rows.push(["측정 흔들림", `±${r.sd.toFixed(2)}°${r.sd > 1 ? " (큼 — 다시 측정 권장)" : ""}`]);
+  if (phone.has && !r.fromPhoto) rows.push(["측정 시 폰 기울기", `좌우 ${phone.roll.toFixed(1)}° · 앞뒤 ${phone.pitch.toFixed(0)}°`]);
+  $("detail").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  $("result").hidden = false;
+  $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("btnStart").addEventListener("click", startCamera);
+$("btnFlip").addEventListener("click", () => { facing = facing === "user" ? "environment" : "user"; startCamera(); });
+$("btnMeasure").addEventListener("click", () => {
+  if (!stream) return;
+  sampling = { items: [], t0: performance.now() };
+});
+$("file").addEventListener("change", onFile);
+init();
+}
+</script>
+</body>
+</html>
